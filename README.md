@@ -74,6 +74,13 @@ How this extension addresses these issues:
 - You can control whether messages get re-summarized when they are edited, swiped, or continued.
 - If you are using a cloud model with an API request limit, you can also set a `Time Delay` between summaries.
 
+#### Summarization token limits
+- Primary and secondary summarization each have independent **Maximum Context** and **Maximum Response Tokens** overrides. Set any field to 0 for automatic detection from the summary connection preset.
+- Maximum Context is the total model window, not an API context expansion. Available input tokens are calculated as context minus maximum response tokens. The secondary consolidation batch uses this input budget.
+- Maximum Response Tokens is passed to the actual connection-manager request when explicitly set. It remains subject to API/model limits. Neither override changes the main chat preset.
+- For example: a context of 600000 and response cap of 12000 gives a 588000-token input budget. Save the Qvink configuration profile to retain the values.
+- Debug Mode logs the stage, API, effective context, response and input budget, with manual/preset sources.
+
 #### Auto-Summarization
 - Here you can control how often your messages are automatically summarized, if at all. 
 By default, summarizations will occur automatically right after an LLM reply is sent in the chat. 

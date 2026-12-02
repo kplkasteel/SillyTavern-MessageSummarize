@@ -72,6 +72,19 @@
                     <span>Disable Thinking</span>
                 </label>
 
+                <div style="margin: 0.5em 0;">
+                    <strong>Primary summarization token limits</strong>
+                    <small>0 = automatic from the summary connection preset.</small>
+                    <label class="checkbox_label" title="Total model context (input plus output). Used to calculate the input budget.">
+                        <input id="primary_context_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Context</span>
+                    </label>
+                    <label class="checkbox_label" title="Maximum output tokens requested from the summary API.">
+                        <input id="primary_response_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Response Tokens</span>
+                    </label>
+                </div>
+
                 <label title="Editing a message will trigger a re-summarization if it has already been summarized." class="checkbox_label">
                     <input id="auto_summarize_on_edit" type="checkbox" />
                     <span>Re-summarize on Edit</span>
@@ -155,6 +168,19 @@
                     <span>Enable Secondary Summarization</span>
                 </label>
                 <small>When enabled, the counts below replace the legacy injection threshold and memory token limits. The existing summary API profile is reused. Older eligible messages without summaries are retained as original text.</small>
+                <div style="margin: 0.5em 0;">
+                    <strong>Secondary summarization token limits</strong>
+                    <small>0 = automatic from the summary connection preset.</small>
+                    <label class="checkbox_label" title="Total model context (input plus output). Used to calculate the input budget.">
+                        <input id="secondary_context_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Context</span>
+                    </label>
+                    <label class="checkbox_label" title="Maximum output tokens requested from the summary API.">
+                        <input id="secondary_response_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Response Tokens</span>
+                    </label>
+                </div>
+
                 <label class="checkbox_label">
                     <input id="secondary_raw_count" class="text_pole inline_setting" type="number" min="1" max="9999">
                     <span>Recent Original Messages</span>

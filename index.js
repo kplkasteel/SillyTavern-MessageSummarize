@@ -1,5 +1,5 @@
 /* eslint-disable */
-import { partitionMemory, validSecondaryCache, selectSecondaryBatch } from './hierarchical-memory.js';
+import { partitionMemory, validSecondaryCache, selectSecondaryBatch, resolveSummaryLimits } from './hierarchical-memory.js';
 import {
     getStringHash,
     debounce,
@@ -114,6 +114,10 @@ const default_settings = {
     show_prefill: false, // whether to show the prefill when memories are displayed
     connection_profile: "",  // connection profile to use for summarization. Empty ("") indicates the same as currently selected.
     disable_thinking: false,  // request non-thinking mode for summarization only, if supported by the API
+    primary_context_override: 0, // 0 = use the connection profile preset
+    primary_response_override: 0,
+    secondary_context_override: 0,
+    secondary_response_override: 0,
 
     auto_summarize: true,   // whether to automatically summarize new chat messages
     summarization_delay: 0,  // delay auto-summarization by this many messages (0 summarizes immediately after sending, 1 waits for one message, etc)
@@ -540,19 +544,17 @@ function get_current_connection_profile() {
     if (!check_connection_profiles_active()) return;  // if the extension isn't active, return
     return getContext().extensionSettings.connectionManager.selectedProfile;
 }
-function get_summary_completion_preset() {
-    // Return the completion preset for the current summary profile
-    let presetManager = getContext().getPresetManager()
-
-    // First get the preset name for the current summary connection profile
-    let id = get_summary_connection_profile()
-    if (id === undefined) return
-    let profile = get_connection_profile_data(id)
+function get_summary_completion_preset(id = get_summary_connection_profile()) {
+    // Use the summary connection's API rather than the main chat's preset manager.
+    if (!id) return;
+    let profile = get_connection_profile_data(id);
+    const api = get_connection_profile_api(id);
+    let presetManager = getContext().getPresetManager(api);
+    if (!presetManager) return;
     let preset;
     if (profile?.preset) {
         debug("Summary connection profile has a preset: ", profile.preset)
         let name = profile.preset
-        let api = get_connection_profile_api(id)
         let { presets, preset_names } = presetManager.getPresetList(api);
         // Some APIs use an array of names, others use an object of {name: index}
 
@@ -561,7 +563,7 @@ function get_summary_completion_preset() {
                 preset = presets[preset_names.indexOf(name)];
             }
         } else {  // object of {names: index}
-            if (preset_names[name] !== undefined) {
+            if (preset_names?.[name] !== undefined) {
                 preset = presets[preset_names[name]];
             }
         }
@@ -576,31 +578,29 @@ function get_summary_completion_preset() {
 
     return preset
 }
-function get_summary_max_tokens(preset) {
-    // Get the maximum token length for the chosen profile's completion preset
-    // if the preset doesn't have a genamt use the current genamt.
-    // it might be null if the preset has never been saved or was reset to default.
-    // Also if you are using chat completion, it's openai_max_tokens instead.
-    if (preset === undefined) preset = get_summary_completion_preset()
-    let max_tokens = preset?.genamt || preset?.openai_max_tokens || amount_gen
-    debug("Got summary preset response token limit: ", max_tokens)
-    return max_tokens
+function get_summary_limits(stage = 'primary', profile = get_summary_connection_profile()) {
+    const contextOverride = get_settings(stage + '_context_override');
+    const responseOverride = get_settings(stage + '_response_override');
+    const isManual = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
+    // Fully manual limits must not depend on preset lookup succeeding.
+    const preset = isManual(contextOverride) && isManual(responseOverride)
+        ? undefined : get_summary_completion_preset(profile);
+    const api = profile ? get_connection_profile_api(profile) : undefined;
+    const limits = resolveSummaryLimits({preset, api, contextOverride, responseOverride, fallbackResponse: amount_gen});
+    debug('Summary limits', { stage, api, context: limits.context, response: limits.response,
+        inputBudget: limits.inputBudget, contextSource: limits.manualContext ? 'manual' : 'preset',
+        responseSource: limits.manualResponse ? 'manual' : 'preset/default' });
+    return limits;
+}
+function get_summary_max_tokens() {
+    return get_summary_limits().response;
 }
 function get_chat_context_size() {
-    // Get the current context size for chat
     return getMaxContextSize();
 }
-function get_summary_context_size() {
-    // Get the context size for the current summary profile
-    let preset = get_summary_completion_preset()
-    if (preset === undefined) return
-    let max_context = preset.max_length || preset.openai_max_context
-    let max_response = get_summary_max_tokens(preset)
-    let context = max_context - max_response
-    debug("Got summary preset effective context size: ", context)
-    return context
+function get_summary_context_size(stage = 'primary', profile = get_summary_connection_profile()) {
+    return get_summary_limits(stage, profile).inputBudget;
 }
-
 
 // Settings Management
 function initialize_settings() {
@@ -3443,7 +3443,7 @@ class SummaryQueue {
         }
     }
 
-    async summarize_text(messages, profile) {
+    async summarize_text(messages, profile, stage = 'primary') {
         let ctx = getContext()
 
         if (profile === undefined) {
@@ -3453,16 +3453,21 @@ class SummaryQueue {
         // get size of text
         let token_size = messages.reduce((acc, p) => acc + count_tokens(p.content), 0);
 
-        let context_size = get_summary_context_size();
+        const limits = get_summary_limits(stage, profile);
+        const context_size = limits.inputBudget;
+        if (context_size !== undefined && context_size <= 0) {
+            throw new Error(stage + ' summarization: maximum context must exceed maximum response tokens.');
+        }
         if (context_size === undefined) {
             toast(`Context size couldn't be identified`, "warning")
         } else if (token_size > context_size) {
             toast(`Text to summarize (${token_size}) exceeds summary context size (${context_size}).`, "warning");
         }
 
-        let result = get_settings('disable_thinking')
-            ? await ctx.ConnectionManagerRequestService.sendRequest(profile, messages, undefined, { includePreset: true }, { include_reasoning: false })
-            : await ctx.ConnectionManagerRequestService.sendRequest(profile, messages)
+        const payload = get_settings('disable_thinking') ? { include_reasoning: false } : {};
+        // The third argument sets the actual generation cap. Undefined preserves the preset.
+        let result = await ctx.ConnectionManagerRequestService.sendRequest(
+            profile, messages, limits.manualResponse, { includePreset: true }, payload);
 
         // trim incomplete sentences if set in ST settings
         if (ctx.powerUserSettings.trim_sentences) {
@@ -3996,7 +4001,7 @@ async function consolidate_secondary_memory() {
             const profile = get_summary_connection_profile();
             if (!profile) throw new Error('Select a summarization connection profile first.');
             const prompt = get_settings('secondary_prompt');
-            const budget = get_summary_context_size();
+            const budget = get_summary_context_size('secondary', profile);
             if (!Number.isFinite(budget) || budget <= 0) {
                 throw new Error('Cannot determine secondary summarization context budget.');
             }
@@ -4011,7 +4016,7 @@ async function consolidate_secondary_memory() {
                     inputBudget: budget, countTokens: count_tokens,
                 });
                 if (!batch.length) throw new Error('Secondary memory exceeds the summary API context budget.');
-                const result = await summaryQueue.summarize_text(messages, profile);
+                const result = await summaryQueue.summarize_text(messages, profile, 'secondary');
                 const memory = result?.content?.trim();
                 if (!memory) throw new Error('Secondary API returned an empty summary.');
                 if (!sameChat()) return;
@@ -4413,6 +4418,10 @@ function initialize_settings_listeners() {
 
     bind_setting('#connection_profile', 'connection_profile', 'text')
     bind_setting('#disable_thinking', 'disable_thinking', 'boolean')
+    for (const stage of ['primary', 'secondary']) {
+        bind_setting('#' + stage + '_context_override', stage + '_context_override', 'number');
+        bind_setting('#' + stage + '_response_override', stage + '_response_override', 'number');
+    }
     bind_setting('#auto_summarize', 'auto_summarize', 'boolean');
     bind_setting('#auto_summarize_on_edit', 'auto_summarize_on_edit', 'boolean');
     bind_setting('#auto_summarize_on_swipe', 'auto_summarize_on_swipe', 'boolean');

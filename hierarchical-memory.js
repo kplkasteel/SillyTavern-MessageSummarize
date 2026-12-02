@@ -50,3 +50,21 @@ export function selectSecondaryBatch({ older, cache, prompt, maxBatch, inputBudg
     }
     return { batch, messages };
 }
+
+export function resolveSummaryLimits({preset,api,contextOverride,responseOverride,fallbackResponse}) {
+    const positive = value => {
+        const n = Number(value);
+        return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+    };
+    const manualContext = positive(contextOverride);
+    const manualResponse = positive(responseOverride);
+    const chat = api === 'openai';
+    const context = manualContext ?? (chat
+        ? positive(preset?.openai_max_context) ?? positive(preset?.max_length)
+        : positive(preset?.max_length) ?? positive(preset?.openai_max_context));
+    const response = manualResponse ?? (chat
+        ? positive(preset?.openai_max_tokens) ?? positive(preset?.genamt)
+        : positive(preset?.genamt) ?? positive(preset?.openai_max_tokens)) ?? positive(fallbackResponse);
+    const inputBudget = context !== undefined && response !== undefined ? context - response : undefined;
+    return {context,response,inputBudget,manualContext,manualResponse};
+}
