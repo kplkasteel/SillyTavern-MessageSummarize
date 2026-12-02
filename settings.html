@@ -67,6 +67,24 @@
 
                 </table>
 
+                <label class="checkbox_label" title="Request non-thinking mode for summarization only, if supported by the API. When unchecked, use the normal reasoning settings.">
+                    <input id="disable_thinking" type="checkbox" />
+                    <span>Disable Thinking</span>
+                </label>
+
+                <div style="margin: 0.5em 0;">
+                    <strong>Primary summarization token limits</strong>
+                    <small>0 = automatic from the summary connection preset.</small>
+                    <label class="checkbox_label" title="Total model context (input plus output). Used to calculate the input budget.">
+                        <input id="primary_context_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Context</span>
+                    </label>
+                    <label class="checkbox_label" title="Maximum output tokens requested from the summary API.">
+                        <input id="primary_response_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Response Tokens</span>
+                    </label>
+                </div>
+
                 <label title="Editing a message will trigger a re-summarization if it has already been summarized." class="checkbox_label">
                     <input id="auto_summarize_on_edit" type="checkbox" />
                     <span>Re-summarize on Edit</span>
@@ -141,6 +159,44 @@
                     <span>Message Limit</span>
                 </label>
 
+
+                <!-- Optional hierarchical memory -->
+                <hr>
+                <h4 class="textAlignCenter">Hierarchical Memory</h4>
+                <label class="checkbox_label">
+                    <input id="secondary_summarization" type="checkbox">
+                    <span>Enable Secondary Summarization</span>
+                </label>
+                <small>When enabled, the counts below replace the legacy injection threshold and memory token limits. The existing summary API profile is reused. Older eligible messages without summaries are retained as original text.</small>
+                <div style="margin: 0.5em 0;">
+                    <strong>Secondary summarization token limits</strong>
+                    <small>0 = automatic from the summary connection preset.</small>
+                    <label class="checkbox_label" title="Total model context (input plus output). Used to calculate the input budget.">
+                        <input id="secondary_context_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Context</span>
+                    </label>
+                    <label class="checkbox_label" title="Maximum output tokens requested from the summary API.">
+                        <input id="secondary_response_override" class="text_pole" style="width: 9em" type="number" min="0" step="1">
+                        <span>Maximum Response Tokens</span>
+                    </label>
+                </div>
+
+                <label class="checkbox_label">
+                    <input id="secondary_raw_count" class="text_pole inline_setting" type="number" min="1" max="9999">
+                    <span>Recent Original Messages</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="secondary_primary_count" class="text_pole inline_setting" type="number" min="0" max="9999">
+                    <span>Recent Primary Summaries</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="secondary_batch_size" class="text_pole inline_setting" type="number" min="1" max="9999">
+                    <span>Secondary Batch Size</span>
+                </label>
+                <div class="flex-container">
+                    <div id="edit_secondary_prompt" class="menu_button">Edit Secondary Prompt</div>
+                    <div id="consolidate_secondary" class="menu_button">Consolidate Now</div>
+                </div>
 
                 <!-- General Injection Settings -->
                 <hr>
